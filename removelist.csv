@@ -1,0 +1,15 @@
+task_id,user_id,cond
+1903,2875,Most recent
+1908,3114,Control
+1910,2875,Most recent
+1913,4207,Control
+10068,3679,Control
+10073,3679,Control
+10075,3679,Control
+10076,3679,Control
+10076,4285,Most recent
+10077,4332,Consensus
+10077,3679,Control
+10078,4246,Most confident
+10078,3296,Most recent
+10079,4332,Consensus

@@ -192,7 +192,7 @@ def phase_figure(df, ks, model, *, N=100, err="relative_error_ind", vmax=1,
         # lab.append(rf"background: sim. prob. $\theta_{r'{\rm ind}'}(k={k_lo})\leq\theta_{r'{\rm ind}'}(k={k_hi})$")
         lab.append(rf"Pixel Colour: Share of simulations with"+"\n"+rf"$\theta_{r'{\rm '}{errTy}{r'}'}(k={k_lo}) < \theta_{r'{\rm '}{errTy}{r'}'}(k={k_hi})$" + "\n")
     if fits is not None:
-        lab.append(rf"Dot Colour: # of tasks with"+"\n"+rf"$\theta_{r'{\rm '}{errTy}{r'}'}^{r'{\rm Most\ recent}'} < \theta_{r'{\rm '}{errTy}{r'}'}^{r'{\rm Consensus}'}$")
+        lab.append(rf"Dot Colour: # of tasks with"+"\n"+rf"$\theta_{r'{\rm '}{errTy}{r'}'}^{r'{\rm '+COND+r'}'} < \theta_{r'{\rm '}{errTy}{r'}'}^{r'{\rm '+other+r'}'}$")
     if lab:
         cb = fig.colorbar(ScalarMappable(mcolors.Normalize(0, 1), "coolwarm"), cax=cax_a)
         cb.set_label("\n".join(lab), fontsize=7)
@@ -239,10 +239,10 @@ n = 127
 
 #%%
 
-KS, N_EVAL, COND, other = [3,n], n, "Most recent", "Consensus"
-tag = "3v127" if len(KS) == 2 else ""
+KS, N_EVAL, COND, other = [3, 127], n,  "Most recent",  "Consensus"
+tag = "3v127" if KS == [3,127] else ""
 
-errTy = "ind"
+errTy = "indMedian"
 err = "relative_error_"+errTy
 errSi = errTy+"_error"
 # --- CI
@@ -250,7 +250,7 @@ fits_ci = domain_fits("processed_data/simoiu_fitsCI.csv", ["c", "alpha"], PHASE_
 fig, axs = phase_figure(errorsCI, KS, "ci", N=N_EVAL, examples=errorsCIex, example_cmap="Set1",
                         fits=fits_ci, condition=COND, err=err,
                         xlabel=r"$c$ = copy rate", ylabel=r"$\alpha$ = social signal influence")
-fig.savefig(f"figs/phase_{errTy}Error_CI{tag}_SimoiuDomains{COND.replace(" ", "")}.png", dpi=600)
+fig.savefig(f"figs/phase_{errTy}Error_CI{tag}_SimoiuDomains{COND.replace(" ", "")}-{other.replace(" ", "")}.png", dpi=600)
 
 # --- MH
 D_MODE = R_MODE = "fixed"
@@ -260,7 +260,7 @@ fig, axs = phase_figure(errorsMH, KS, "mh", N=N_EVAL, examples=errorsMHex, examp
                          err=err,
                         xlabel=r"$G$ = individuality = 1 - base copy rate",
                         ylabel=r"$E$ = lack of expertise")
-fig.savefig(f"figs/phase_{errTy}Error_MH{tag}_SimoiuDomains{COND.replace(" ", "")}_Dfit{D_MODE}_Rfit{R_MODE}.png", dpi=600)
+fig.savefig(f"figs/phase_{errTy}Error_MH{tag}_SimoiuDomains{COND.replace(" ", "")}-{other.replace(" ", "")}_Dfit{D_MODE}_Rfit{R_MODE}.png", dpi=600)
 
 #%%
 
@@ -294,21 +294,21 @@ def sim_vs_data(fits, model, ks,  n, n_seeds, N_evaluate, err="relative_error_in
     out = fits.merge(wins, how="left", on=params)
     return out
 
-def domain_fits(csv, raw_cols, phase_cols, condition="Most recent", other="Consensus", errSi="agg"):
-    """Per-domain mean fitted params + share of tasks where `condition` wins."""
-    f = pd.read_csv(csv)
-    f = f[f.cond.isin([condition, other])]
-    f["crowd_error"] = np.nan
-    f.loc[f.cond=="Control", "crowd_error"] = f.loc[f.cond=="Control", "agg_error"]
-    f.loc[f.cond!="Control", "crowd_error"] = f.loc[f.cond!="Control", "final_error"]
-    best = f.pivot_table(index="task_id", columns="cond", values=errSi, aggfunc="first")[[condition, other]].idxmin(axis="columns").rename("bestConditionof2")
-    f = f.join(best, on=["task_id"])
-    tasks = f.groupby(["domain_name", "task_id", "cond"], as_index=False).first()
-    share = (tasks["bestConditionof2"] == condition).groupby(tasks["domain_name"]).mean()
-    out = f[f.cond == condition].groupby("domain_name")[raw_cols].mean()
-    out.columns = phase_cols
-    out["share"] = share
-    return out
+# def domain_fits(csv, raw_cols, phase_cols, condition="Most recent", other="Consensus", errSi="agg"):
+#     """Per-domain mean fitted params + share of tasks where `condition` wins."""
+#     f = pd.read_csv(csv)
+#     f = f[f.cond.isin([condition, other])]
+#     f["crowd_error"] = np.nan
+#     f.loc[f.cond=="Control", "crowd_error"] = f.loc[f.cond=="Control", "agg_error"]
+#     f.loc[f.cond!="Control", "crowd_error"] = f.loc[f.cond!="Control", "final_error"]
+#     best = f.pivot_table(index="task_id", columns="cond", values=errSi, aggfunc="first")[[condition, other]].idxmin(axis="columns").rename("bestConditionof2")
+#     f = f.join(best, on=["task_id"])
+#     tasks = f.groupby(["domain_name", "task_id", "cond"], as_index=False).first()
+#     share = (tasks["bestConditionof2"] == condition).groupby(tasks["domain_name"]).mean()
+#     out = f[f.cond == condition].groupby("domain_name")[raw_cols].mean()
+#     out.columns = phase_cols
+#     out["share"] = share
+#     return out
 
 fig, axs = plt.subplots(1, 2, sharex=True, sharey=True, figsize=(16/2.54, 8/2.54))
 for ax, (model, df, fits) in zip(axs, [("ci", errorsCI, fits_ci), ("mh", errorsMH, fits_mh)]):
@@ -320,8 +320,8 @@ for ax, (model, df, fits) in zip(axs, [("ci", errorsCI, fits_ci), ("mh", errorsM
            title=f"Mayer&Heck (D {D_MODE}, R={R if R_MODE=='fixed' else 'NA'})" if model == "mh" else "Copy&Integrate")
     ax.set_aspect("equal")
 axs[0].set_ylabel(f"simulated win probability \nof $k={KS[0]}$ vs. $k={KS[-1]}$", fontsize=9,)
-fig.supxlabel(f"win share of chains in 'Most recent' ($k={KS[0]}$) vs. 'Consensus' ($k={KS[1]}$) condition\nin Simoiu et al. (2019) per domain", fontsize=9)
+fig.supxlabel(f"win share of chains in '{COND}' ($k={KS[0]}$) vs. '{other}' ($k={KS[1]}$) condition\nin Simoiu et al. (2019) per domain", fontsize=9)
 fig.suptitle(f"Model vs. Data: performance w.r.t. {'individual' if 'ind' in err else ('crowd' if 'crowd' in err else err)}{' median' if 'Median' in err else ''} error")
 fig.tight_layout()
-plt.savefig(f"figs/corrSimoiuModels_{errTy}.png", dpi=600)
+plt.savefig(f"figs/corrSimoiuModels_{errTy}_{COND.replace(" ", "")}-{other.replace(" ", "")}.png", dpi=600)
 # %%

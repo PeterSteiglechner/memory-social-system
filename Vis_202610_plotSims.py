@@ -33,10 +33,10 @@ def param_labels(df, model):
 # ------------------------------------------------------------ theta over k
 THETA = {  # key: (symbol, numerator)
     # "final":   (r"\theta_{\mathrm{final}}", r"|y_N-T|"),
-    "ind":     (r"\theta_{\mathrm{ind}}",   r"\sum_n |y_n-T|"),
-    "indMedian":     (r"\theta_{\mathrm{indMed}}",   r"\mathrm{median}(|y_n-T|)"),
+    "ind":     (r"\theta_{\mathrm{ind}}",   r"\mathrm{median}(|y_n-T|)/\sigma"),
+    # "indMedian":     (r"\theta_{\mathrm{indMed}}",   r"\mathrm{median}(|y_n-T|)"),
     # "wocMean": (r"\theta_{\mathrm{WoC}}",   r"|\mathrm{mean}(y_n)-T|"),
-    "crowd": (r"\theta_{\mathrm{crowd}}",   r"|\hat{y}_N-T|"),
+    "crowd": (r"\theta_{\mathrm{crowd}}",   r"|x_{N+1}-T|\sigma"),
 }
 
 
@@ -94,7 +94,7 @@ def plot_theta_over_k(df, n_plot, model, cmap="tab20", baseline_col="relative_er
 
         if len(conds) < 10:
             axs[0].legend(handles=[Line2D([], [], color=palette[c], marker="o", label=c) for c in conds],
-                          fontsize=7, ncol=2, handlelength=2, columnspacing=1, handletextpad=0.1)
+                          fontsize=7, ncol=2, handlelength=2, columnspacing=1, handletextpad=0.5)
         axs[0].set_ylabel(rf"normalised error ${sym}$")# \sim \frac{{{num}}}{{{den}}}$")
         axs[-1].text(0.53, 0.01, "Control\n"+r"$k=0$", ha="center", va="bottom", fontsize=7)
         # if "output" in theta: 
@@ -121,10 +121,10 @@ errorsMHex["logEstarmean"] = logist(errorsMHex["Estarmean"])
 errorsCI = pd.read_csv("simData/ci_N127.csv")
 errorsCIex = pd.read_csv("simData/ci_examples_N127.csv")
 
-for d in [errorsMH, errorsMHex, errorsCI, errorsCIex]:
-    d["relative_error_crowd"] = np.nan
-    d.loc[d.k==0, "relative_error_crowd"] = d.loc[d.k==0, "relative_error_wocMean"]
-    d.loc[d.k!=0, "relative_error_crowd"] = d.loc[d.k!=0, "relative_error_final"]
+# for d in [errorsMH, errorsMHex, errorsCI, errorsCIex]:
+#     d["relative_error_crowd"] = np.nan
+#     d.loc[d.k==0, "relative_error_crowd"] = d.loc[d.k==0, "relative_error_wocMean"]
+#     d.loc[d.k!=0, "relative_error_crowd"] = d.loc[d.k!=0, "relative_error_final"]
         
 
 #%%
@@ -207,8 +207,7 @@ def phase_figure(df, ks, model, *, N=100, vmax=1,
 
     # --- axes cosmetics
     if model == "mh":
-        for ax in axs:
-            ax.invert_xaxis()
+        axs[0].invert_xaxis()
     for ax in axs:
         if ax.get_subplotspec().is_last_row():
             ax.set_xlabel(xlabel)
@@ -235,16 +234,46 @@ tag = "3v127" if len(KS) == 2 else ""
 
 # --- CI
 fig, axs = phase_figure(errorsCI, KS, "ci", N=N_EVAL, examples=errorsCIex, example_cmap=cmap,
-                        xlabel=r"$c$ = copy rate", ylabel=r"$\alpha$ = social signal influence", errorTypes=["indMedian", "crowd"])
+                        xlabel=r"$c$ = copy rate", ylabel=r"$\alpha$ = social signal influence", errorTypes=["ind", "crowd"])
 print(f"figs/ErrorPhase_CI{tag}.png")
 fig.savefig(f"figs/ErrorPhase_CI{tag}.png", dpi=600)
 
 # --- MH
 D_MODE = R_MODE = "fixed"
 fig, axs = phase_figure(errorsMH, KS, "mh", N=N_EVAL, examples=errorsMHex, example_cmap=cmap,
-                        xlabel=r"$G$ = individuality = 1 - base copy rate",
-                        ylabel=r"$E$ = lack of expertise", errorTypes=["indMedian", "crowd"])
+                        xlabel=r"$G$ = individuality",
+                        ylabel=r"$E$ = lack of expertise", errorTypes=["ind", "crowd"])
 print(f"figs/ErrorPhase_MH{tag}_Dfit{D_MODE}_Rfit{R_MODE}.png")
 fig.savefig(f"figs/ErrorPhase_MH{tag}_Dfit{D_MODE}_Rfit{R_MODE}.png", dpi=600)
+
+# %%
+# ---------------------
+# -----   SINGLE SIMS
+# ---------------------
+T = 0.0
+SIG_CI = 1
+from Sim_202609_models_main import *
+n = 127
+fig, (ax, ax2) = plt.subplots(2,1)
+for k in [3]:
+    for c in [0.2]:
+        rng = np.random.default_rng(4242)
+        beliefs = T + SIG_CI * np.random.normal(size=(1, n))
+        u = np.random.random((1, n))
+        alpha = 0.2
+        estimates = simulate(k,c,alpha, "median", beliefs, u)
+        a = ax.plot(estimates[0], label=rf"$c={c}$, $\alpha={alpha}$, $k={k}$", alpha=0.5, ls={3:'-', n:'--'}[k])
+        ax.scatter(np.random.random(n)-1.5, beliefs, s=3,marker="o", alpha=0.2)
+        crowd_err, ind_err = errors_from_estimates(estimates, range(n), k, SIG_CI, T, gfunc="median")
+        ax2.plot(range(1, n), crowd_err[0,1:], color=a[0].get_color())
+        ax2.plot(range(1, n), ind_err[0,1:], color=a[0].get_color(), ls="--")
+ax2.set_xlabel("time")
+ax.set_ylabel("estimates")
+ax2.set_ylabel("errors")
+ax2.plot([],[], label="crowd error", ls='--', color="k")
+ax2.plot([],[], label="ind error", ls='-', color="k")
+ax2.legend(ncol=2)
+ax.legend(ncol=2)
+
 
 # %%

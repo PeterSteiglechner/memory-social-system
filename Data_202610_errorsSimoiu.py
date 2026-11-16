@@ -140,6 +140,15 @@ errs = errs.merge(wocErr, how="left", on=["domain_name", "task_id", "cond"])
 errs["crowdErr"] = errs["finErr"]
 errs.loc[errs.cond=="Control", "crowdErr"] = errs.loc[errs.cond=="Control", 'wocErr']
 
+#%%
+sub = errs.pivot_table(index="task_id", values="crowdErr", columns="cond")
+for c in ["Most recent", "Consensus", "Most confident"]:
+    sub[c] = sub[c] - sub["Control"] 
+# sns.boxplot(sub[["Most recent", "Consensus", "Most confident"]], fliersize=0)
+sns.barplot(sub[["Most recent", "Consensus", "Most confident"]])
+plt.ylabel("crowd error (SI condition - control)")
+# plt.ylim(-2,2)
+
 # %%
 
 # sns.histplot(errs.loc[errs.cond=="Consensus", ["finErr", "wocErr", "indErr"]].diff(axis=1),binrange=(-2,2), bins=101)

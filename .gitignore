@@ -8,3 +8,13 @@ wheels/
 
 # Virtual environments
 .venv
+griffiths
+mayerheck
+processed_data
+simData
+wisdom-of-crowds-master
+_*
+202609_replicate*
+outliers.csv
+simoiu*
+figs/

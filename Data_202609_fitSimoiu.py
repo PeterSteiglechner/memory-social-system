@@ -109,15 +109,17 @@ def get_chain(task, cond):
 # df["dev"] = (df["answer"] - df["correct_answer"]) / df["std_Control"]
 df["diff_rel"] = (df["answer"] - df["correct_answer"])/ df["std_Control"]
 df["dev_rel"] = (df["answer"] - df["correct_answer"]).abs() / df["std_Control"]
+df["signaldev_rel"] = (df["xn"] - df["correct_answer"]).abs() / df["std_Control"]
 
 indErr = df.groupby(["domain_name", "task_id", "cond"])["dev_rel"].mean().rename("ind_error").reset_index()
-finErr = df.groupby(["domain_name", "task_id", "cond"])["dev_rel"].last().rename("final_error").reset_index()
+finErr = df.groupby(["domain_name", "task_id", "cond"])["signaldev_rel"].last().rename("final_error").reset_index()
 indMedianErr = df.groupby(["domain_name", "task_id", "cond"])["dev_rel"].median().rename("indMedian_error").reset_index()
 wocErr = df.groupby(["domain_name", "task_id", "cond"])["diff_rel"].median().abs().rename("agg_error").reset_index()
 
 errors = indErr.merge(finErr, how="left", on=["domain_name", "task_id", "cond"])
 errors = errors.merge(indMedianErr, how="left", on=["domain_name", "task_id", "cond"])
 errors = errors.merge(wocErr, how="left", on=["domain_name", "task_id", "cond"])
+assert( errors.loc[errors.cond=="Control", "final_error"].isna().sum()==sum(errors.cond=="Control"))
 errors["crowd_error"] = errors["final_error"]
 errors.loc[errors.cond=="Control", "crowd_error"] = errors.loc[errors.cond=="Control", 'agg_error']
 
@@ -173,7 +175,7 @@ summary["n_tasks"] = win.groupby("domain_name").size()
 print(summary.to_latex().replace("_", " "))
 
 
-errors.groupby("cond").agg_error.mean()
+errors.groupby("cond").agg_error.agg(["mean", "std", ])
 #%%
 
 
@@ -187,6 +189,9 @@ for tid in df.task_id.unique():
         agg_dev = np.abs(crowdAnswers.values[0]-truth)
         perfScore = np.mean(agg_dev<ctrl_dev)*100
         errors.loc[(errors.task_id==tid) & (errors.cond==cond), "percentileRank"] = perfScore
+errors.groupby("cond").percentileRank.agg(["mean", "std", ])
+
+
 # %%
 # ---------------------
 # -----   FIT CI model
