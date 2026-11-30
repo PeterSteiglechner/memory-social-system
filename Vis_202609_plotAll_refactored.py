@@ -13,23 +13,24 @@ plt.rcParams.update({"font.size": 8})
 
 SIG_E = SIG_G = 1e-5
 PHASE_PARAMS = {"mh": ["logGstarmean", "logEstarmean"], "ci": ["c", "alpha"]}   # (x, y)
-
+SIG_CI = 1
 #%%
 
-
-errorsMH = pd.read_csv("simData/mh_N127.csv")
+expName = ""
+skewText = ""
+errorsMH = pd.read_csv(f"simData/mh{expName}_N127.csv")
 errorsMH["logGstarmean"] = logist(errorsMH["Gstarmean"])
 errorsMH["logEstarmean"] = logist(errorsMH["Estarmean"])
-errorsMHex = pd.read_csv("simData/mh_examples_N127.csv")
+errorsMHex = pd.read_csv(f"simData/mh{expName}_examples_N127.csv")
 errorsMHex["logGstarmean"] = logist(errorsMHex["Gstarmean"])
 errorsMHex["logEstarmean"] = logist(errorsMHex["Estarmean"])
-errorsCI = pd.read_csv("simData/ci_N127.csv")
-errorsCIex = pd.read_csv("simData/ci_examples_N127.csv")
+errorsCI = pd.read_csv(f"simData/ci{expName}_N127.csv")
+errorsCIex = pd.read_csv(f"simData/ci{expName}_examples_N127.csv")
 
-for d in [errorsMH, errorsMHex, errorsCI, errorsCIex]:
-    d["relative_error_crowd"] = np.nan
-    d.loc[d.k==0, "relative_error_crowd"] = d.loc[d.k==0, "relative_error_wocMean"]
-    d.loc[d.k!=0, "relative_error_crowd"] = d.loc[d.k!=0, "relative_error_final"]
+# for d in [errorsMH, errorsMHex, errorsCI, errorsCIex]:
+#     d["relative_error_crowd"] = np.nan
+#     d.loc[d.k==0, "relative_error_crowd"] = d.loc[d.k==0, "relative_error_wocMean"]
+#     d.loc[d.k!=0, "relative_error_crowd"] = d.loc[d.k!=0, "relative_error_final"]
         
 
 # errorsCI = errorsCI.query("c>0 and c<1 and alpha>0 and alpha<1")
@@ -112,14 +113,11 @@ def bestk_style(ks):                       # assumes sorted ks with gaps >= 2
 
 
 
-def domain_fits(csv, raw_cols, phase_cols, condition="Most recent", other="Consensus", errSi="agg"):
+def domain_fits(csv, raw_cols, phase_cols, condition="Most recent", other="Consensus", err="ind"):
     """Per-domain mean fitted params + share of tasks where `condition` wins."""
     f = pd.read_csv(csv)
     f = f[f.cond.isin([condition, other])]
-    f["crowd_error"] = np.nan
-    f.loc[f.cond=="Control", "crowd_error"] = f.loc[f.cond=="Control", "agg_error"]
-    f.loc[f.cond!="Control", "crowd_error"] = f.loc[f.cond!="Control", "final_error"]
-    best = f.pivot_table(index="task_id", columns="cond", values=errSi, aggfunc="first")[[condition, other]].idxmin(axis="columns").rename("bestConditionof2")
+    best = f.pivot_table(index="task_id", columns="cond", values=err, aggfunc="first")[[condition, other]].idxmin(axis="columns").rename("bestConditionof2")
     f = f.join(best, on=["task_id"])
     tasks = f.groupby(["domain_name", "task_id", "cond"], as_index=False).first()
     share = (tasks["bestConditionof2"] == condition).groupby(tasks["domain_name"]).mean()
@@ -146,7 +144,7 @@ def mark_examples(ax, ex, model, cmap):
 
 def phase_figure(df, ks, model, *, N=100, err="relative_error_ind", vmax=1,
                  examples=None, example_cmap="tab10", fits=None,
-                 condition="Most recent", xlabel="", ylabel=""):
+                 condition="Most recent", other="Consensus", xlabel="", ylabel=""):
     #ks = sorted(ks)
     params = PHASE_PARAMS[model]
     k_lo, k_hi = ks[0], ks[-1]
@@ -188,11 +186,15 @@ def phase_figure(df, ks, model, *, N=100, err="relative_error_ind", vmax=1,
     # --- single colorbar for a
     lab = []
     errTy = err.split('_')[-1]
+    th = r"\theta_{\rm " + errTy + "}"
     if len(ks) == 2:
-        # lab.append(rf"background: sim. prob. $\theta_{r'{\rm ind}'}(k={k_lo})\leq\theta_{r'{\rm ind}'}(k={k_hi})$")
-        lab.append(rf"Pixel Colour: Share of simulations with"+"\n"+rf"$\theta_{r'{\rm '}{errTy}{r'}'}(k={k_lo}) < \theta_{r'{\rm '}{errTy}{r'}'}(k={k_hi})$" + "\n")
+        lab.append("Pixel Colour: Share of simulations with\n"
+                   + rf"${th}(k={k_lo}) < {th}(k={k_hi})$" + "\n")
     if fits is not None:
-        lab.append(rf"Dot Colour: # of tasks with"+"\n"+rf"$\theta_{r'{\rm '}{errTy}{r'}'}^{r'{\rm '+COND+r'}'} < \theta_{r'{\rm '}{errTy}{r'}'}^{r'{\rm '+other+r'}'}$")
+        cond_tex = r"{\rm " + condition + "}"
+        other_tex = r"{\rm " + other + "}"
+        lab.append("Dot Colour: share of tasks with\n"
+                   + rf"${th}^{cond_tex} < {th}^{other_tex}$")
     if lab:
         cb = fig.colorbar(ScalarMappable(mcolors.Normalize(0, 1), "coolwarm"), cax=cax_a)
         cb.set_label("\n".join(lab), fontsize=7)
@@ -242,74 +244,63 @@ n = 127
 KS, N_EVAL, COND, other = [3, 127], n,  "Most recent",  "Consensus"
 tag = "3v127" if KS == [3,127] else ""
 
-errTy = "indMedian"
+errTy = "ind"
 err = "relative_error_"+errTy
-errSi = errTy+"_error"
+
 # --- CI
-fits_ci = domain_fits("processed_data/simoiu_fitsCI.csv", ["c", "alpha"], PHASE_PARAMS["ci"], COND, other=other, errSi=errSi)
+fits_ci = domain_fits("processed_data/simoiu_fitsCI.csv", ["c", "alpha"], PHASE_PARAMS["ci"], COND, other=other, err=err)
 fig, axs = phase_figure(errorsCI, KS, "ci", N=N_EVAL, examples=errorsCIex, example_cmap="Set1",
-                        fits=fits_ci, condition=COND, err=err,
+                        fits=fits_ci, condition=COND, other=other, err=err,
                         xlabel=r"$c$ = copy rate", ylabel=r"$\alpha$ = social signal influence")
-fig.savefig(f"figs/phase_{errTy}Error_CI{tag}_SimoiuDomains{COND.replace(" ", "")}-{other.replace(" ", "")}.png", dpi=600)
+fig.savefig(f"figs/phase{expName}_{errTy}Error_CI{tag}_SimoiuDomains{COND.replace(" ", "")}-{other.replace(" ", "")}.png", dpi=600)
 
 # --- MH
 D_MODE = R_MODE = "fixed"
 fits_mh = domain_fits(f"processed_data/simoiu_fitsMH_D{D_MODE}_R{R_MODE}.csv",
-                      ["G", "E"], PHASE_PARAMS["mh"], COND, other=other, errSi=errSi)
-fig, axs = phase_figure(errorsMH, KS, "mh", N=N_EVAL, examples=errorsMHex, example_cmap="tab10", fits=fits_mh, condition=COND,
-                         err=err,
+                      ["G", "E"], PHASE_PARAMS["mh"], COND, other=other, err=err)
+fig, axs = phase_figure(errorsMH, KS, "mh", N=N_EVAL, examples=errorsMHex, example_cmap="tab10",
+                        fits=fits_mh, condition=COND, other=other, err=err,
                         xlabel=r"$G$ = individuality = 1 - base copy rate",
                         ylabel=r"$E$ = lack of expertise")
-fig.savefig(f"figs/phase_{errTy}Error_MH{tag}_SimoiuDomains{COND.replace(" ", "")}-{other.replace(" ", "")}_Dfit{D_MODE}_Rfit{R_MODE}.png", dpi=600)
+fig.savefig(f"figs/phase{expName}_{errTy}Error_MH{tag}_SimoiuDomains{COND.replace(" ", "")}-{other.replace(" ", "")}_Dfit{D_MODE}_Rfit{R_MODE}.png", dpi=600)
 
 #%%
-
-from Sim_202609_models_main import n_seeds,T, gfuncs, seeds, anchoring, R, sigG, sigE, SIG_CI, simulateMH, simMH, errors_from_estimatesMH, errors_from_estimates, simulate, simCI
+from Sim_202609_models_main import * 
 from scipy.special import logit
 from scipy.special import expit as logist
 
-def win_prob(df, params, err, k_a, k_b):
-    """P(err[k_a] <= err[k_b]) over seeds; returns grid (index=y, columns=x)."""
+def win_prob_long(df, params, err, k_a, k_b):
+    """P(err[k_a] < err[k_b]) over seeds; returns long-format DataFrame with 'sim_win_prob'."""
     if df.duplicated(params + ["seed", "k"]).any():
         warnings.warn("Several rows per (params, seed, k); using 'first'.")
     wide = df.pivot_table(index=params + ["seed"], columns="k", values=err, aggfunc="first")
     wide = wide[[k_a, k_b]].dropna()
-    return (wide[k_a] < wide[k_b]).groupby(level=params).mean().rename("sim_win_prob").reset_index()#.unstack(params[0])
+    return ((wide[k_a] < wide[k_b]).groupby(level=params).mean()
+            .rename("sim_win_prob").reset_index())
 
 def sim_vs_data(fits, model, ks,  n, n_seeds, N_evaluate, err="relative_error_ind",T=0):
     params = PHASE_PARAMS[model]
     paramsToSim  = fits.reset_index()[["domain_name"]+params].values.tolist()
+    rng = np.random.default_rng(42)
     if model=="ci":
         simparams = [(c,a) for d, c,a in paramsToSim]
-        errors  = simCI(n,n_seeds,[N_evaluate],SIG_CI,T,ks,simparams)
+        errors  = simCI(rng, n,n_seeds,[N_evaluate],SIG_CI,T,ks,simparams)
     elif model=="mh":
         simparams = [(logit(E), logit(G)) for d,E,G in paramsToSim]
-        errors = simMH(n,n_seeds,[N_evaluate],T,ks,simparams, D=3, verbose = False)
+        errors = errors = simMH(rng, n, n_seeds, [N_evaluate], T, ks, simparams,
+               sigE=SIG_E, sigG=SIG_G, R=R, D=3, verbose=False)
         errors["logGstarmean"] = logist(errors["Gstarmean"]).round(6)
         errors["logEstarmean"] = logist(errors["Estarmean"]).round(6)
         for v in ["G","E"]: fits[f"log{v}starmean"] = fits[f"log{v}starmean"].round(6)
-    errors["relative_error_crowd"] = errors["relative_error_final"]
-    errors.loc[errors.k==0, "relative_error_crowd"] = errors.loc[errors.k==0, "relative_error_wocMean"]
-    wins = win_prob(errors, params, err, k_a = ks[0], k_b=ks[-1])
+    # errors.loc[errors.k==0, "relative_error_crowd"] = errors.loc[errors.k==0, "relative_error_wocMean"]
+    wins = win_prob_long(errors, params, err, k_a=ks[0], k_b=ks[-1])
     out = fits.merge(wins, how="left", on=params)
     return out
 
-# def domain_fits(csv, raw_cols, phase_cols, condition="Most recent", other="Consensus", errSi="agg"):
-#     """Per-domain mean fitted params + share of tasks where `condition` wins."""
-#     f = pd.read_csv(csv)
-#     f = f[f.cond.isin([condition, other])]
-#     f["crowd_error"] = np.nan
-#     f.loc[f.cond=="Control", "crowd_error"] = f.loc[f.cond=="Control", "agg_error"]
-#     f.loc[f.cond!="Control", "crowd_error"] = f.loc[f.cond!="Control", "final_error"]
-#     best = f.pivot_table(index="task_id", columns="cond", values=errSi, aggfunc="first")[[condition, other]].idxmin(axis="columns").rename("bestConditionof2")
-#     f = f.join(best, on=["task_id"])
-#     tasks = f.groupby(["domain_name", "task_id", "cond"], as_index=False).first()
-#     share = (tasks["bestConditionof2"] == condition).groupby(tasks["domain_name"]).mean()
-#     out = f[f.cond == condition].groupby("domain_name")[raw_cols].mean()
-#     out.columns = phase_cols
-#     out["share"] = share
-#     return out
 
+n_seeds = 100
+R = 0.4
+T = 0.0
 fig, axs = plt.subplots(1, 2, sharex=True, sharey=True, figsize=(16/2.54, 8/2.54))
 for ax, (model, df, fits) in zip(axs, [("ci", errorsCI, fits_ci), ("mh", errorsMH, fits_mh)]):
     res = sim_vs_data(fits_ci if model=="ci" else fits_mh, model, KS, N_EVAL, n_seeds, N_EVAL, err=err, T=T)
@@ -323,5 +314,5 @@ axs[0].set_ylabel(f"simulated win probability \nof $k={KS[0]}$ vs. $k={KS[-1]}$"
 fig.supxlabel(f"win share of chains in '{COND}' ($k={KS[0]}$) vs. '{other}' ($k={KS[1]}$) condition\nin Simoiu et al. (2019) per domain", fontsize=9)
 fig.suptitle(f"Model vs. Data: performance w.r.t. {'individual' if 'ind' in err else ('crowd' if 'crowd' in err else err)}{' median' if 'Median' in err else ''} error")
 fig.tight_layout()
-plt.savefig(f"figs/corrSimoiuModels_{errTy}_{COND.replace(" ", "")}-{other.replace(" ", "")}.png", dpi=600)
+plt.savefig(f"figs/corrSimoiuModels_{skew}_{errTy}_{COND.replace(" ", "")}-{other.replace(" ", "")}.png", dpi=600)
 # %%

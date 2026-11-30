@@ -40,7 +40,7 @@ THETA = {  # key: (symbol, numerator)
 }
 
 
-def plot_theta_over_k(df, n_plot, model, cmap="tab20", baseline_col="relative_error_ind"):
+def plot_theta_over_k(df, n_plot, model, cmap="tab20", baseline_col="relative_error_ind", skewName = "", skewText=""):
     df = df.copy()
     df["k"] = df["k"].astype(float).replace(0, 0.5)       # k=0 drawn at 0.5 on the log axis
     df["parameters"] = param_labels(df, model)
@@ -51,6 +51,7 @@ def plot_theta_over_k(df, n_plot, model, cmap="tab20", baseline_col="relative_er
     den = r"\overline{E_n}\cdot D" if model == "mh" else r"\sigma"
     name = (rf"Mayer&Heck model ($R={df.R.unique()[0]}$)" if model == "mh"
             else "Copy&Integrate model")
+    name += skewText
 
     for theta, (sym, num) in THETA.items():
         errcol = f"relative_error_{theta}"
@@ -100,7 +101,7 @@ def plot_theta_over_k(df, n_plot, model, cmap="tab20", baseline_col="relative_er
         # if "output" in theta: 
         #     axs[-1].text(1.4, base.mean() + 0.02, r"$\theta_{\rm crowd}(k=0)$", color="grey")
         fig.tight_layout()
-        out = f"figs/model{'1' if model == 'ci' else '2'}_results_{theta}_N{n_plot}.png"
+        out = f"figs/model{'1' if model == 'ci' else '2'}{skewName}_results_{theta}_N{n_plot}.png"
         fig.savefig(out, dpi=600)
         # plt.close(fig)
         print(out)
@@ -112,14 +113,19 @@ def plot_theta_over_k(df, n_plot, model, cmap="tab20", baseline_col="relative_er
 KS_PLOT = [0, 1, 3, 5, 7, 9, 15, 19, 29, 39, 49, 69, 99, 127]
 n = 127
 
-errorsMH = pd.read_csv("simData/mh_N127.csv")
+bias = 0.0
+expName = f""#_bias{bias}"
+suffix = "_N127"
+skewText = f", unbiased"#, biased guesses $b={bias}$"
+
+errorsMH = pd.read_csv(f"simData/mh{expName}{suffix}.csv")
 errorsMH["logGstarmean"] = logist(errorsMH["Gstarmean"])
 errorsMH["logEstarmean"] = logist(errorsMH["Estarmean"])
-errorsMHex = pd.read_csv("simData/mh_examples_N127.csv")
+errorsMHex = pd.read_csv(f"simData/mh{expName}_examples{suffix}.csv")
 errorsMHex["logGstarmean"] = logist(errorsMHex["Gstarmean"])
 errorsMHex["logEstarmean"] = logist(errorsMHex["Estarmean"])
-errorsCI = pd.read_csv("simData/ci_N127.csv")
-errorsCIex = pd.read_csv("simData/ci_examples_N127.csv")
+errorsCI = pd.read_csv(f"simData/ci{expName}{suffix}.csv")
+errorsCIex = pd.read_csv(f"simData/ci{expName}_examples{suffix}.csv")
 
 # for d in [errorsMH, errorsMHex, errorsCI, errorsCIex]:
 #     d["relative_error_crowd"] = np.nan
@@ -131,12 +137,12 @@ errorsCIex = pd.read_csv("simData/ci_examples_N127.csv")
 
 cmap = ["#FF3B30", "#E600A9", "#00D5E8", "#FF8C42"] 
 
-
-plot_theta_over_k(errorsMHex[errorsMHex.k.isin(KS_PLOT)], n, "mh", cmap=cmap)
-plot_theta_over_k(errorsCIex[errorsCIex.k.isin(KS_PLOT)], n, "ci", cmap=cmap)
+plot_theta_over_k(errorsMHex[errorsMHex.k.isin(KS_PLOT)], n, "mh", cmap=cmap, skewName=expName, skewText=skewText)
+plot_theta_over_k(errorsCIex[errorsCIex.k.isin(KS_PLOT)], n, "ci", cmap=cmap, skewName=expName, skewText=skewText)
 
 # %%
 
+#%%
 
 # -------------------------------------------------------------- phase space
 def _prep(grid):
@@ -175,7 +181,7 @@ def mark_examples(ax, ex, model, cmap, label=False):
 
 
 def phase_figure(df, ks, model, *, N=100, vmax=1,
-                 examples=None, example_cmap="tab10", xlabel="", ylabel="", errorTypes = ["ind", "crowd"]):
+                 examples=None, example_cmap="tab10", xlabel="", ylabel="", errorTypes = ["ind", "crowd"], skewText=""):
     ks = sorted(ks)
 
     params = PHASE_PARAMS[model]
@@ -189,19 +195,33 @@ def phase_figure(df, ks, model, *, N=100, vmax=1,
     axs = [fig.add_subplot(gs[gsinds[0][0],gsinds[0][1]])]
     for i,j in gsinds[1:]:
         axs.append(fig.add_subplot(gs[i, j], sharex=axs[0], sharey=axs[0]))
-    # if model=="ci":
+    
+    # --- control (k=0) baselines, computed on the full df before filtering
+    k0errors = {}
     for n, err in enumerate(errorTypes):
-        ax = fig.add_subplot(gs[0,n])
+        k0errors[err] = df.loc[df.k == 0, f"relative_error_{err}"].mean()
+        ax = fig.add_subplot(gs[0, n])
         ax.axis("off")
-        inderror = df.loc[df.k==0, f"relative_error_{err}"].mean()
-        ax.set_title(rf"$k=0$ (Control): $\theta_{r'{'}{err}{r'}'} = {inderror:.2f}$")
+        ax.set_title(rf"$k=0$ (Control): $\theta_{r'{'}{err}{r'}'} = {k0errors[err]:.2f}$"+"\n"+"(see white contour lines below)", y=0.5, va="center")
 
-    df = df[(df.N == N) & (df.k.isin([0]+ks))]
+    if N is None:
+        df = df[(df.k.isin([0]+ks))]
+    else: 
+        df = df[(df.N == N) & (df.k.isin([0]+ks))] 
 
     # --- panels b, c (shared colorbar)
     for ax, k, err in zip(axs, [k_lo, k_lo, k_hi,k_hi], errorTypes*3):
         print(k, err, ax) 
-        mesh = draw_grid(ax, mean_error_grid(df, params, f"relative_error_{err}", k), cmap="viridis", vmin=0, vmax=vmax)
+        grid = _prep(mean_error_grid(df, params, f"relative_error_{err}", k))
+        mesh = draw_grid(ax, grid, cmap="viridis", vmin=0, vmax=vmax)
+        # contour at the control error level: region inside is better than k=0
+        level = k0errors[err]
+        Z = np.ma.masked_invalid(grid.values)
+        if Z.min() < level < Z.max():   # contour needs the level to be inside the data range
+            ax.contour(grid.columns.values, grid.index.values, Z,
+                       levels=[level], colors="white",
+                       linewidths=1.5, linestyles="-")
+
         ax.set_title(fr"$k={k}$, $\theta_{r'{'}{err}{r'}'}$")
     fig.colorbar(mesh, cax=cax, label=rf"mean normalised error $\theta$")
 
@@ -215,15 +235,19 @@ def phase_figure(df, ks, model, *, N=100, vmax=1,
             ax.set_ylabel(ylabel)
         else:
             ax.tick_params(labelleft=False)
-        
+    
     for ax in axs:
         mark_examples(ax, examples, model, cmap=example_cmap, label=(ax==axs[-1]))
     # --- legend of examples
     h, l = axs[-1].get_legend_handles_labels()
     # if h:
     #     axs[-1].legend(h, l, loc="center left", frameon=False, fontsize=7, ncol=2)
-    fig.suptitle((rf"Mayer&Heck ($R={df.R.unique()[0]}$)" if model == "mh" else "Copy & Integrate")
-                 + " model Phase Diagram")
+    name= (
+        (rf"Mayer&Heck ($R={df.R.unique()[0]}$)" if model == "mh" else "Copy & Integrate")
+                 + " model Phase Diagram"
+        )
+    name += skewText
+    fig.suptitle(name)
     return fig, axs
 
 
@@ -234,17 +258,32 @@ tag = "3v127" if len(KS) == 2 else ""
 
 # --- CI
 fig, axs = phase_figure(errorsCI, KS, "ci", N=N_EVAL, examples=errorsCIex, example_cmap=cmap,
-                        xlabel=r"$c$ = copy rate", ylabel=r"$\alpha$ = social signal influence", errorTypes=["ind", "crowd"])
-print(f"figs/ErrorPhase_CI{tag}.png")
-fig.savefig(f"figs/ErrorPhase_CI{tag}.png", dpi=600)
+                        xlabel=r"$c$ = copy rate", ylabel=r"$\alpha$ = social signal influence", errorTypes=["ind", "crowd"], skewText=skewText)
+out = f"figs/ErrorPhase{expName}_CI{tag}.png"
+print(out)
+fig.savefig(out, dpi=600)
 
 # --- MH
-D_MODE = R_MODE = "fixed"
+# D_MODE = R_MODE = "fixed"
 fig, axs = phase_figure(errorsMH, KS, "mh", N=N_EVAL, examples=errorsMHex, example_cmap=cmap,
                         xlabel=r"$G$ = individuality",
-                        ylabel=r"$E$ = lack of expertise", errorTypes=["ind", "crowd"])
-print(f"figs/ErrorPhase_MH{tag}_Dfit{D_MODE}_Rfit{R_MODE}.png")
-fig.savefig(f"figs/ErrorPhase_MH{tag}_Dfit{D_MODE}_Rfit{R_MODE}.png", dpi=600)
+                        ylabel=r"$E$ = lack of expertise", errorTypes=["ind", "crowd"], skewText=skewText)
+out = f"figs/ErrorPhase{expName}_MH{tag}.png"
+print(out)
+fig.savefig(out, dpi=600)
+
+#%%
+
+skew = "_realBeliefDists"
+errorsCIreal = pd.read_csv(f"simData/ci{skew}.csv")
+errorsCIreal["k"] = errorsCIreal["memory"]
+KS = ["short", "long"]
+fig, axs = phase_figure(errorsCIreal, KS, "ci", N=None, examples=errorsCIex, example_cmap=cmap,
+                        xlabel=r"$c$ = copy rate", ylabel=r"$\alpha$ = social signal influence", errorTypes=["ind", "crowd"], skewText="Real Beliefs from Simoiu")
+out = f"figs/ErrorPhase{skew}_CI{tag}.png"
+print(out)
+fig.savefig(out, dpi=600)
+
 
 # %%
 # ---------------------
@@ -252,19 +291,49 @@ fig.savefig(f"figs/ErrorPhase_MH{tag}_Dfit{D_MODE}_Rfit{R_MODE}.png", dpi=600)
 # ---------------------
 T = 0.0
 SIG_CI = 1
-from Sim_202609_models_main import *
+from Sim_202609_models_main import simulate, simulateMH, errors_from_estimates, errors_from_estimatesMH
+
 n = 127
 fig, (ax, ax2) = plt.subplots(2,1)
-for k in [3]:
-    for c in [0.2]:
+for k in [3, n]:
+    for c in [0.2, 0.8]:
         rng = np.random.default_rng(4242)
-        beliefs = T + SIG_CI * np.random.normal(size=(1, n))
-        u = np.random.random((1, n))
+        beliefs = T + SIG_CI * rng.normal(size=(1, n))
+        u = rng.random((1, n))
         alpha = 0.2
         estimates = simulate(k,c,alpha, "median", beliefs, u)
-        a = ax.plot(estimates[0], label=rf"$c={c}$, $\alpha={alpha}$, $k={k}$", alpha=0.5, ls={3:'-', n:'--'}[k])
-        ax.scatter(np.random.random(n)-1.5, beliefs, s=3,marker="o", alpha=0.2)
-        crowd_err, ind_err = errors_from_estimates(estimates, range(n), k, SIG_CI, T, gfunc="median")
+        a = ax.plot(estimates[0], label=rf"$c={c}$, $\alpha={alpha}$, $k={k}$", alpha=0.5, ls={3:'-', n:'-'}[k])
+        ax.scatter(rng.random(n)-1.5, beliefs, s=3,marker="o", alpha=0.2)
+        crowd_err, ind_err, woc_err = errors_from_estimates(estimates, range(1,n+1), k, SIG_CI, T, gfunc="median")
+        ax2.plot(range(1, n), crowd_err[0,1:], color=a[0].get_color())
+        ax2.plot(range(1, n), ind_err[0,1:], color=a[0].get_color(), ls="--")
+ax2.set_xlabel("time")
+ax.set_ylabel("estimates")
+ax2.set_ylabel("errors")
+ax2.plot([], [], label="crowd error", ls='-', color="k")
+ax2.plot([], [], label="ind error", ls='--', color="k")
+ax2.legend(ncol=2)
+ax.legend(ncol=2)
+
+
+# %%
+T = 0.0
+SIG_E, SIG_G = (1e-5,1e-5)
+R=0.4
+anchoring = True
+n = 127
+D = 3
+fig, (ax, ax2) = plt.subplots(2,1)
+for k in [3, n]:
+    for E, G in [(-1,-1), (1,1)]:
+        rng = np.random.default_rng(42)        
+        Estar = rng.normal(E, SIG_E, (1, n))
+        Gstar = rng.normal(G, SIG_G, (1, n))
+        u = rng.random((1, n))
+        gauss = rng.normal(size=(1, n))
+        estimates = simulateMH(k, Estar, Gstar, D, "median", gauss, u, T, R=R)
+        a = ax.plot(estimates[0], label=rf"$E={logist(E):.2f}$, $G={logist(G):.2f}$, $k={k}$", alpha=0.5, ls={3:'-', n:'-'}[k])
+        crowd_err, ind_err, woc_err = errors_from_estimatesMH(estimates, range(1,n+1), k, Estar, D, T, gfunc="median")
         ax2.plot(range(1, n), crowd_err[0,1:], color=a[0].get_color())
         ax2.plot(range(1, n), ind_err[0,1:], color=a[0].get_color(), ls="--")
 ax2.set_xlabel("time")
@@ -274,6 +343,4 @@ ax2.plot([],[], label="crowd error", ls='--', color="k")
 ax2.plot([],[], label="ind error", ls='-', color="k")
 ax2.legend(ncol=2)
 ax.legend(ncol=2)
-
-
 # %%
