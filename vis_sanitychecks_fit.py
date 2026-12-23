@@ -18,7 +18,7 @@ def audit(PREP):
                            bias=p["bias"], copy_rate=p["is_copy"].mean(), copies_other_cue=p["share_copy_other"])
                       for p in PREP.values()])
     cols = [("frac_dropped", f"share dropped (> {Z_MAX} control SD)"),
-            ("bias", "control median - truth\n(control SDs)"), ("copy_rate", "copy rate (median rule)"),
+            ("bias", "control median - truth\n(control SDs)"), ("copy_rate", r"copy rate ($x_n$)"),
             ("copies_other_cue", "share copying the low/high cue\n(not counted as copy)")]
     fig, axs = plt.subplots(1, 4, figsize=(24 / 2.54, 11 / 2.54), sharey=True, layout="constrained")
     for ax, (col, ttl) in zip(axs, cols):
@@ -78,25 +78,26 @@ def mh_assumptions(PREP, mh):
 
 def ci_examples(PREP, ci):
     ok = ci[(ci.cond == "Most recent") & ci.alpha.notna()].sort_values("alpha")
-    pick = ok.iloc[np.unique(np.round(np.linspace(0, len(ok) - 1, 3)).astype(int))]
-    fig, axs = plt.subplots(2, len(pick), figsize=(6.6 * len(pick) / 2.54, 11 / 2.54), layout="constrained", squeeze=False)
+    pick = ok.iloc[np.unique(np.round(np.linspace(0, len(ok) - 1, 4)).astype(int))]
+    fig, axs = plt.subplots(2, int(len(pick)), figsize=(6.6 * len(pick) / 2.54, 11 / 2.54), layout="constrained", squeeze=False)
     q = np.linspace(0.02, 0.98, 50)
     for k, (_, r) in enumerate(pick.iterrows()):
         p = PREP[(int(r["task_id"]), r["cond"])]
         u, v, cu = (p["x"] - p["T"]) / p["s0"], (p["y"] - p["T"]) / p["s0"], (p["ctrl"] - p["T"]) / p["s0"]
         nc, grid = ~p["is_copy"], np.linspace(0, ALPHA_MAX, 100)
-        ax = axs[0, k]
+        ax = axs[0 if k<4 else 2, k%4]
         ax.plot(grid, [w1_alpha(a, u[nc], v[nc], cu) for a in grid]); ax.axvline(r["alpha"], c="r")
         if np.isfinite(r["alpha_lo"]):
             ax.axvspan(r["alpha_lo"], r["alpha_hi"], color="r", alpha=.15)
-        ax.set(title=f"task {int(r['task_id'])} ({p['domain']})\n" rf"$c$={r['c']:.2f}, $\alpha$={r['alpha']:.2f}",
+        ax.set(title=f"task {int(r['task_id'])} ({p['domain']})\n" rf"MR-fits $c$={r['c']:.2f}, $\alpha$={r['alpha']:.2f}",
                xlabel=r"$\alpha$", ylabel="Wasserstein-1")
-        ax = axs[1, k]
+        ax = axs[1 if k<4 else 3, k%4]
         ax.plot(np.quantile(cu, q), np.quantile(v[nc], q), "o", ms=3, label=r"$\alpha=0$ (raw answers)")
         ax.plot(np.quantile(cu, q), np.quantile((v[nc] - r["alpha"] * u[nc]) / (1 - r["alpha"]), q), "o", ms=3,
                 label=r"$\hat\alpha$ (inferred $p$)")
         lim = np.array(ax.get_xlim()); ax.plot(lim, lim, "k:", lw=.8)
         ax.set(xlabel="control quantiles", ylabel="non-copier quantiles"); ax.legend(frameon=False, fontsize=6)
+    fig.tight_layout()
     fig.savefig(OUT / "04_ci_examples.png", dpi=300)
 
 
@@ -143,16 +144,20 @@ def recover_mh(rng, D=3.0):
 def recovery(model_name, rng):
     fn, names = ({"ci": (recover_ci, ["c", "alpha"]), "mh": (recover_mh, ["C", "E", "R"])})[model_name]
     rec = pd.DataFrame([fn(rng) for _ in range(N_TRIALS)])
-    fig, axs = plt.subplots(1, len(names), figsize=(4.8 * len(names) / 2.54, 5.5 / 2.54), layout="constrained")
+    fig, axs = plt.subplots(1, len(names), figsize=(6 * len(names) / 2.54, 5.5 / 2.54), layout="constrained")
     for ax, nm in zip(np.atleast_1d(axs), names):
         t, h = rec[nm].to_numpy(), rec[f"{nm}_hat"].to_numpy()
         ok = np.isfinite(h)
         ax.scatter(t[ok], h[ok], s=8)
         lim = [min(t.min(), np.nanmin(h)), max(t.max(), np.nanmax(h))]
         ax.plot(lim, lim, "k:", lw=.8)
-        ax.set(title=f"{nm}: r={np.corrcoef(t[ok], h[ok])[0, 1]:.2f}, bias={np.mean(h[ok] - t[ok]):+.2f}",
+        name = "$"+(r"\ "[0] if 'alpha' in nm else '')+f"{nm}$"
+        stats = fr"$r={np.corrcoef(t[ok], h[ok])[0, 1]:.2f}$"+"\n"+rf"$bias={np.mean(h[ok] - t[ok]):+.2f}$"
+        ax.set(title=f"{name}",
                xlabel="true", ylabel="recovered", aspect="equal")
-    fig.savefig(OUT / f"06_parameter_recovery_{model_name}.png", dpi=300)
+        ax.text(0.95,0.05,stats, va="bottom", ha="right", transform=ax.transAxes)
+    fig.tight_layout()
+    fig.savefig(OUT / f"06_parameter_recovery_{model_name}.png", dpi=600)
 
 
 if __name__ == "__main__":

@@ -241,6 +241,9 @@ def fit_ci(p, rng=None, n_boot=0, n_grid=100):
 #%%
 
 if __name__ == "__main__":
+    
+    print("Domains:", ", ".join([f"{s}: {l.replace("_", " ").replace("log10 ", "")}" for l,s in DOM_MAPPER.items()]))
+
     df, groups, domain = load_answers()
     errors = empirical_errors(groups, domain)
     errors.to_csv(PROC_DIR / "simoiu_errors.csv", index=False)
@@ -268,4 +271,3 @@ if __name__ == "__main__":
     
     print(errors.loc[errors.task_id.isin([10132, 10130])][["task_id", "cond", "crowd_percentile_rank", "relative_error_ind", "relative_error_crowd"]].to_latex(float_format="%.2f", index=False))
 # %%
-print(", ".join([f"{s}: {l.replace("_", " ").replace("log10 ", "")}" for l,s in DOM_MAPPER.items()]))
